@@ -192,6 +192,7 @@ function get(k){try{return localStorage.getItem(k);}catch(e){return null;}}
 function loadLocal(){
   try{const s=JSON.parse(get(SKEY)||'null');if(s&&typeof s.played==='number')S=Object.assign(S,s);}catch(e){}
   if(!get(SKEY)){const w=parseInt(get(OLDW)||'0',10)||0;if(w){S.won=w;S.played=w;}}
+  S.played=Math.max(S.played,S.won);
   try{const p=JSON.parse(get(PKEY)||'null');if(p){if(p.v===2&&(p.draw===1||p.draw===3))prefs.draw=p.draw;prefs.four=!!p.four;if(LOOKS.includes(p.look))prefs.look=p.look;}}catch(e){}
 }
 function saveStats(){
@@ -208,11 +209,15 @@ async function connect(){
     const ref=db.collection('data/users/'+id).doc('solitaire');
     const snap=await ref.get();
     const d=snap.exists?snap.data():null;
-    if(d&&d.stats&&typeof d.stats.played==='number'&&d.stats.played>=S.played){
-      S=Object.assign({},S,d.stats);
+    if(d&&d.stats&&typeof d.stats.played==='number'){
+      const r=d.stats, mn=(a,b)=>a==null?(b==null?null:b):(b==null?a:Math.min(a,b));
+      S={played:Math.max(S.played,r.played||0),won:Math.max(S.won,r.won||0),
+         streak:(r.played||0)>=S.played?(r.streak||0):S.streak,bestStreak:Math.max(S.bestStreak,r.bestStreak||0),
+         fast:mn(S.fast,r.fast),few:mn(S.few,r.few)};
+      S.played=Math.max(S.played,S.won);
       if(d.prefs){if(d.prefs.v===2&&(d.prefs.draw===1||d.prefs.draw===3))prefs.draw=d.prefs.draw;prefs.four=!!d.prefs.four;if(LOOKS.includes(d.prefs.look))prefs.look=d.prefs.look;}
       put(SKEY,JSON.stringify(S));put(PKEY,JSON.stringify(prefs));
-      remote=ref;
+      remote=ref;saveStats();
     }else{
       remote=ref;saveStats();
     }
@@ -238,7 +243,7 @@ function newGame(){
 function save(){put(KEY,JSON.stringify(G));}
 function load(){
   try{const g=JSON.parse(get(KEY)||'null');
-    if(g&&g.tab&&g.tab.length===7&&g.stock&&g.found&&!g.won){G=g;return true;}}catch(e){}
+    if(g&&g.tab&&g.tab.length===7&&g.stock&&g.found&&!g.won){G=g;if(G.started&&G.counted===undefined)G.counted=true;return true;}}catch(e){}
   return false;
 }
 function push(){
@@ -302,14 +307,15 @@ function drawCard(){
 }
 function moved(){
   G.moves++;
-  if(!G.started){G.started=true;S.played++;saveStats();startTimer();}
+  if(!G.started){G.started=true;startTimer();}
+  if(!G.counted){G.counted=true;S.played++;saveStats();}
   noAuto=false;checkWin();save();render();maybeAuto();
 }
 function checkWin(){
   let n=0;for(let i=0;i<4;i++)n+=G.found[i].length;
   if(n===52&&!G.won){
     G.won=true;stopTimer();
-    S.won++;S.streak++;S.bestStreak=Math.max(S.bestStreak,S.streak);
+    S.won++;S.played=Math.max(S.played,S.won);S.streak++;S.bestStreak=Math.max(S.bestStreak,S.streak);
     if(S.fast===null||G.secs<S.fast)S.fast=G.secs;
     if(S.few===null||G.moves<S.few)S.few=G.moves;
     saveStats();put(KEY,'');

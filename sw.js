@@ -1,5 +1,5 @@
 // Keeps the whole game on the phone so it opens with no connection.
-const CACHE='quiet-solitaire-v1';
+const CACHE='quiet-solitaire-v2';
 const FILES=[
   './','./index.html','./fonts.css','./manifest.webmanifest','./icon-192.png','./icon-512.png',
   "./fonts/Fraunces-italic-0.woff2",
