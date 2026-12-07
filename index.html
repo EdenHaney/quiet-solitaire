@@ -60,7 +60,7 @@ h1 svg{width:22px;height:28px;flex:none;opacity:.85}
 .card{background:var(--paper);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.25);cursor:pointer;font-weight:700;line-height:1;overflow:hidden}
 .card.red{color:var(--red)}
 .four .card.s2{color:var(--blue)}.four .card.s3{color:var(--green)}
-.card .r{position:absolute;left:calc(var(--w)*.07);top:calc(var(--w)*.04);font-family:"Lora",Georgia,serif;font-weight:600;font-variation-settings:normal;font-size:calc(var(--w)*.42);letter-spacing:-.04em}
+.card .r{position:absolute;left:calc(var(--w)*.07);top:calc(var(--w)*.04);font-family:"Lora",Georgia,serif;font-weight:700;font-variation-settings:normal;font-size:calc(var(--w)*.42);letter-spacing:-.04em}
 .card .t{position:absolute;right:calc(var(--w)*.07);top:calc(var(--w)*.07);width:calc(var(--w)*.33);height:calc(var(--w)*.33)}
 .card .f{position:absolute;left:calc(var(--w)*.08);top:calc(var(--w)*.52);width:calc(var(--w)*.3);height:calc(var(--w)*.3);display:none}
 .card .t svg,.card .f svg{width:100%;height:100%;display:block}
@@ -70,8 +70,8 @@ h1 svg{width:22px;height:28px;flex:none;opacity:.85}
 .card.back{background:var(--back);border:calc(var(--w)*.05) solid var(--paper)}
 .card.sel{box-shadow:0 0 0 3px var(--brass),0 0 12px var(--brass);background:#fff8e2}
 .card.still{pointer-events:none}
-.bar{display:flex;gap:8px;margin-top:auto;padding-top:4px}
-.btn{flex:1;min-height:48px;background:var(--wash);border:1px solid var(--line);border-radius:999px;padding:8px 6px;cursor:pointer;font-weight:600;font-size:1.05rem}
+.bar{display:flex;gap:6px;margin-top:auto;padding-top:4px}
+.btn{flex:1;min-height:48px;white-space:nowrap;background:var(--wash);border:1px solid var(--line);border-radius:999px;padding:8px 4px;cursor:pointer;font-weight:600;font-size:clamp(.9rem,3.9vw,1.05rem)}
 .btn:disabled{opacity:.35;cursor:default}
 .btn.primary{background:var(--brass);color:var(--accent-ink);border-color:var(--brass)}
 .btn[hidden]{display:none}
@@ -107,6 +107,7 @@ h1 svg{width:22px;height:28px;flex:none;opacity:.85}
 <p class="note" id="note"></p>
 <div class="bar" id="bar">
   <button class="btn primary" id="bNew" type="button">New game</button>
+  <button class="btn" id="bUndoAll" type="button">Undo all</button>
   <button class="btn" id="bUndo" type="button">Undo</button>
   <button class="btn" id="bFin" type="button" hidden>Finish</button>
   <button class="btn" id="bStats" type="button">Stats</button>
@@ -117,7 +118,10 @@ h1 svg{width:22px;height:28px;flex:none;opacity:.85}
   <div class="box" role="dialog" aria-labelledby="wt">
     <h2 id="wt">You cleared the table</h2>
     <p id="wsub"></p>
-    <button class="btn primary" id="bAgain" type="button">Deal again</button>
+    <div class="row">
+      <button class="btn" id="bQuit" type="button">Close app</button>
+      <button class="btn primary" id="bAgain" type="button">Deal again</button>
+    </div>
   </div>
 </div>
 
@@ -236,6 +240,7 @@ function newGame(){
   const tab=[];
   for(let i=0;i<7;i++){const col=d.splice(0,i+1);col[i].up=true;tab.push(col);}
   G={stock:d,waste:[],found:[[],[],[],[]],tab,draw:prefs.draw,moves:0,secs:0,started:false,won:false};
+  G.deal=snap();
   sel=null;hist=[];finishing=false;noAuto=false;
   $('win').hidden=true;
   stopTimer();save();render();
@@ -246,14 +251,20 @@ function load(){
     if(g&&g.tab&&g.tab.length===7&&g.stock&&g.found&&!g.won){G=g;if(G.started&&G.counted===undefined)G.counted=true;return true;}}catch(e){}
   return false;
 }
+function snap(){return JSON.stringify({stock:G.stock,waste:G.waste,found:G.found,tab:G.tab,moves:G.moves});}
 function push(){
-  hist.push(JSON.stringify({stock:G.stock,waste:G.waste,found:G.found,tab:G.tab,moves:G.moves}));
+  hist.push(snap());
   if(hist.length>400)hist.shift();
 }
 function undo(){
   if(!hist.length||finishing||G.won)return;
   const o=JSON.parse(hist.pop());
   Object.assign(G,o);noAuto=true;sel=null;save();render();
+}
+// Undo all: back to the deal. One Undo afterwards brings the game back.
+function undoAll(){
+  if(!G.deal||!G.moves||finishing||G.won)return;
+  push();Object.assign(G,JSON.parse(G.deal));noAuto=true;sel=null;save();render();
 }
 function selCards(){
   if(!sel)return [];
@@ -320,7 +331,8 @@ function checkWin(){
     if(S.few===null||G.moves<S.few)S.few=G.moves;
     saveStats();put(KEY,'');
     $('wsub').textContent=G.moves+' moves.';
-    $('win').hidden=false;$('bAgain').focus();
+    const show=()=>{if(G.won){$('win').hidden=false;$('bAgain').focus();}};
+    if(finishing)setTimeout(show,600);else show();
   }
 }
 // Finish-for-me: once every card is face up, play foundations and the stock out automatically.
@@ -345,11 +357,31 @@ const canFinish=()=>!G.won&&allUp(G)&&planWins();
 function autoFinish(){
   if(finishing||!canFinish())return;
   finishing=true;sel=null;G.stall=0;
+  let n=0;
   (function tick(){
     if(G.won){finishing=false;return;}
-    if(stepOn(G,true)){checkWin();save();render();if(!G.won)setTimeout(tick,G.stock.length?35:70);else finishing=false;}
+    const before=G.found.map(p=>p.length);
+    if(stepOn(G,true)){
+      const f=G.found.findIndex((p,k)=>p.length>before[k]);
+      let from=null;
+      if(f>=0){const c=last(G.found[f]),el=board.querySelector('[data-c="'+c.s+'-'+c.r+'"]');if(el)from=el.getBoundingClientRect();}
+      // first cards slow, then quicker each time: 480, 346, 249, 179, 129, 93, then 70 ms
+      const pace=f>=0?Math.max(70,Math.round(480*Math.pow(.72,n++))):35;
+      checkWin();save();render();
+      if(from)fly(f,from,Math.min(pace,420));
+      if(!G.won)setTimeout(tick,pace);else finishing=false;
+    }
     else{finishing=false;render();}
   })();
+}
+function fly(f,from,dur){
+  if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const el=board.querySelector('.card[data-k="found"][data-i="'+f+'"]');
+  if(!el||!el.animate)return;
+  const to=el.getBoundingClientRect(),dx=from.left-to.left,dy=from.top-to.top;
+  if(!dx&&!dy)return;
+  el.style.zIndex=50;
+  el.animate([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'none'}],{duration:dur,easing:'cubic-bezier(.3,.7,.3,1)'});
 }
 function maybeAuto(){
   if(noAuto||finishing||!G||G.won||!G.started)return;
@@ -363,7 +395,7 @@ function stopTimer(){if(timer){clearInterval(timer);timer=null;}}
 function cardHtml(c,x,y,attrs,extra){
   const cls='card'+(c.up?' s'+c.s+(isRed(c.s)?' red':''):' back')+(extra||'');
   const inner=c.up?'<span class="r">'+RK[c.r]+'</span><span class="t">'+SM[c.s]+'</span><span class="f">'+SM[c.s]+'</span>'+(c.r>10?'<span class="b">'+FACE[c.r]+'</span>':'<span class="b">'+PIP[c.s]+'</span>'):'';
-  return '<div class="'+cls+'" style="left:'+x+'px;top:'+y+'px" '+(attrs||'')+'>'+inner+'</div>';
+  return '<div class="'+cls+'" style="left:'+x+'px;top:'+y+'px" '+(c.up?'data-c="'+c.s+'-'+c.r+'" ':'')+(attrs||'')+'>'+inner+'</div>';
 }
 function slotHtml(x,y,attrs,inner){return '<div class="slot" style="left:'+x+'px;top:'+y+'px" '+(attrs||'')+'>'+(inner||'')+'</div>';}
 
@@ -396,6 +428,7 @@ function render(){
   for(let i=0;i<4;i++){
     const p=G.found[i];
     h+=slotHtml(x(3+i),0,'data-k="found" data-i="'+i+'"','');
+    if(p.length>1)h+=cardHtml(p[p.length-2],x(3+i),0,'',' still');
     if(p.length)h+=cardHtml(last(p),x(3+i),0,'data-k="found" data-i="'+i+'"',sel&&sel.src==='found'&&sel.i===i?' sel':'');
   }
   // tableau: squeeze the overlap in a long column so it fits, never below a readable strip
@@ -421,7 +454,9 @@ function render(){
   board.style.height=Math.max(maxY,y0+avail)+'px';
   board.innerHTML=h;
   $('moves').textContent=G.moves;
+  $('bFin').hidden=!canFinish()||finishing;
   $('bUndo').disabled=!hist.length||finishing;
+  $('bUndoAll').disabled=!G.deal||!G.moves||finishing;$('bUndoAll').hidden=!$('bFin').hidden;
   $('bFin').hidden=!canFinish()||finishing;
 }
 function renderStats(){
@@ -466,9 +501,15 @@ $('bNew').addEventListener('click',()=>{
   b.dataset.armed='';b.textContent='New game';newGame();
 });
 $('bUndo').addEventListener('click',undo);
+$('bUndoAll').addEventListener('click',()=>{
+  const b=$('bUndoAll');
+  if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Tap again';setTimeout(()=>{b.dataset.armed='';b.textContent='Undo all';},3000);return;}
+  b.dataset.armed='';b.textContent='Undo all';undoAll();
+});
 document.querySelectorAll('.looks button').forEach(b=>b.addEventListener('click',()=>{prefs.look=b.dataset.look;saveStats();render();}));
 $('bFin').addEventListener('click',autoFinish);
 $('bAgain').addEventListener('click',newGame);
+$('bQuit').addEventListener('click',()=>{window.close();setTimeout(()=>{$('win').hidden=true;},300);});
 $('bStats').addEventListener('click',()=>{renderStats();$('sheet').hidden=false;$('bClose').focus();});
 $('bClose').addEventListener('click',()=>{$('sheet').hidden=true;});
 $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')$('sheet').hidden=true;});
