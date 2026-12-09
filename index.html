@@ -119,8 +119,8 @@ h1 svg{width:22px;height:28px;flex:none;opacity:.85}
     <h2 id="wt">You cleared the table</h2>
     <p id="wsub"></p>
     <div class="row">
-      <button class="btn" id="bQuit" type="button">Close app</button>
-      <button class="btn primary" id="bAgain" type="button">Deal again</button>
+      <button class="btn primary" id="bQuit" type="button">Close app</button>
+      <button class="btn" id="bAgain" type="button">Deal again</button>
     </div>
   </div>
 </div>
@@ -167,6 +167,13 @@ h1 svg{width:22px;height:28px;flex:none;opacity:.85}
         <button id="c4" type="button" aria-pressed="false">4</button>
       </div>
     </div>
+    <div class="opt"><span>Auto-finish</span>
+      <div class="seg" role="group" aria-label="Auto-finish">
+        <button id="a1" type="button" aria-pressed="true">On</button>
+        <button id="a0" type="button" aria-pressed="false">Off</button>
+      </div>
+    </div>
+    <p class="small" id="sAutoNote" hidden>When every card is face up, a Finish button appears. Tap it, or play the rest yourself.</p>
     <p class="small" id="sDrawNote" hidden>The new draw setting starts with your next game.</p>
     <button class="btn primary" id="bSetClose" type="button">Done</button>
   </div>
@@ -183,7 +190,7 @@ const $=id=>document.getElementById(id);
 const board=$('board');
 let G=null, sel=null, hist=[], timer=null, finishing=false, noAuto=false;
 const LOOKS=['rose','ink','canyon','tide','moss','stone'];
-let prefs={draw:1,four:false,v:2,look:'rose'};
+let prefs={draw:1,four:false,v:2,look:'rose',auto:true};
 let S={played:0,won:0,streak:0,bestStreak:0,fast:null,few:null};
 let remote=null, writing=Promise.resolve();
 
@@ -197,7 +204,7 @@ function loadLocal(){
   try{const s=JSON.parse(get(SKEY)||'null');if(s&&typeof s.played==='number')S=Object.assign(S,s);}catch(e){}
   if(!get(SKEY)){const w=parseInt(get(OLDW)||'0',10)||0;if(w){S.won=w;S.played=w;}}
   S.played=Math.max(S.played,S.won);
-  try{const p=JSON.parse(get(PKEY)||'null');if(p){if(p.v===2&&(p.draw===1||p.draw===3))prefs.draw=p.draw;prefs.four=!!p.four;if(LOOKS.includes(p.look))prefs.look=p.look;}}catch(e){}
+  try{const p=JSON.parse(get(PKEY)||'null');if(p){if(p.v===2&&(p.draw===1||p.draw===3))prefs.draw=p.draw;prefs.four=!!p.four;if(LOOKS.includes(p.look))prefs.look=p.look;prefs.auto=p.auto!==false;}}catch(e){}
 }
 function saveStats(){
   put(SKEY,JSON.stringify(S));put(PKEY,JSON.stringify(prefs));
@@ -219,7 +226,7 @@ async function connect(){
          streak:(r.played||0)>=S.played?(r.streak||0):S.streak,bestStreak:Math.max(S.bestStreak,r.bestStreak||0),
          fast:mn(S.fast,r.fast),few:mn(S.few,r.few)};
       S.played=Math.max(S.played,S.won);
-      if(d.prefs){if(d.prefs.v===2&&(d.prefs.draw===1||d.prefs.draw===3))prefs.draw=d.prefs.draw;prefs.four=!!d.prefs.four;if(LOOKS.includes(d.prefs.look))prefs.look=d.prefs.look;}
+      if(d.prefs){if(d.prefs.v===2&&(d.prefs.draw===1||d.prefs.draw===3))prefs.draw=d.prefs.draw;prefs.four=!!d.prefs.four;if(LOOKS.includes(d.prefs.look))prefs.look=d.prefs.look;if(d.prefs.auto===false)prefs.auto=false;}
       put(SKEY,JSON.stringify(S));put(PKEY,JSON.stringify(prefs));
       remote=ref;saveStats();
     }else{
@@ -331,7 +338,7 @@ function checkWin(){
     if(S.few===null||G.moves<S.few)S.few=G.moves;
     saveStats();put(KEY,'');
     $('wsub').textContent=G.moves+' moves.';
-    const show=()=>{if(G.won){$('win').hidden=false;$('bAgain').focus();}};
+    const show=()=>{if(G.won){$('win').hidden=false;$('bQuit').focus();}};
     if(finishing)setTimeout(show,600);else show();
   }
 }
@@ -384,7 +391,7 @@ function fly(f,from,dur){
   el.animate([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'none'}],{duration:dur,easing:'cubic-bezier(.3,.7,.3,1)'});
 }
 function maybeAuto(){
-  if(noAuto||finishing||!G||G.won||!G.started)return;
+  if(!prefs.auto||noAuto||finishing||!G||G.won||!G.started)return;
   if(canFinish())setTimeout(()=>{if(!noAuto&&!finishing&&!G.won&&canFinish())autoFinish();},450);
 }
 function fmt(s){const m=Math.floor(s/60),r=s%60;return m+':'+(r<10?'0':'')+r;}
@@ -465,6 +472,7 @@ function renderStats(){
   $('sStreak').textContent=S.streak;$('sBestStreak').textContent=S.bestStreak;
   $('sFew').textContent=S.few===null?'–':S.few;
   $('d1').setAttribute('aria-pressed',prefs.draw===1);$('d3').setAttribute('aria-pressed',prefs.draw===3);
+  $('a1').setAttribute('aria-pressed',prefs.auto);$('a0').setAttribute('aria-pressed',!prefs.auto);$('sAutoNote').hidden=prefs.auto;
   $('c2').setAttribute('aria-pressed',!prefs.four);$('c4').setAttribute('aria-pressed',prefs.four);
   $('sDrawNote').hidden=prefs.draw===G.draw;
 }
@@ -525,6 +533,8 @@ $('bReset').addEventListener('click',()=>{
 function setDraw(n){prefs.draw=n;if(!G.started&&!G.won){G.draw=n;save();}saveStats();render();renderStats();}
 $('d1').addEventListener('click',()=>setDraw(1));
 $('d3').addEventListener('click',()=>setDraw(3));
+$('a1').addEventListener('click',()=>{prefs.auto=true;saveStats();render();renderStats();maybeAuto();});
+$('a0').addEventListener('click',()=>{prefs.auto=false;saveStats();render();renderStats();});
 $('c2').addEventListener('click',()=>{prefs.four=false;saveStats();render();renderStats();});
 $('c4').addEventListener('click',()=>{prefs.four=true;saveStats();render();renderStats();});
 document.addEventListener('keydown',e=>{
