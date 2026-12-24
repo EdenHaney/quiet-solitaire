@@ -185,7 +185,7 @@ const SM=["<svg viewBox='0 0 40 40' fill='currentColor' aria-hidden='true'><path
 const PIP=["<svg viewBox='0 0 40 40' fill='none' stroke='currentColor' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M20 5C14 13 6 17 6 24C6 28.5 9.5 31 13 31C16 31 18.5 29 19 27L17 35H23L21 27C21.5 29 24 31 27 31C30.5 31 34 28.5 34 24C34 17 26 13 20 5Z' fill='currentColor' fill-opacity='.16'/><path d='M20 11V27M20 18L15.5 22M20 18L24.5 22'/></svg>","<svg viewBox='0 0 40 40' fill='none' stroke='currentColor' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M20 34C10 27 5 21 5 14.5C5 10 8.5 7 12.5 7C16 7 18.5 9 20 12C21.5 9 24 7 27.5 7C31.5 7 35 10 35 14.5C35 21 30 27 20 34Z' fill='currentColor' fill-opacity='.16'/><path d='M20 29C19.4 24 20.6 19 20 15'/><path d='M20 24C16.8 23 15 20.8 15 18.8C17.8 19.3 19.6 21.4 20 24Z'/></svg>","<svg viewBox='0 0 40 40' fill='none' stroke='currentColor' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M20 4L33 20L20 36L7 20Z' fill='currentColor' fill-opacity='.16'/><path d='M20 19.5C18.2 17 18.2 14.5 20 12.5C21.8 14.5 21.8 17 20 19.5Z' transform='rotate(0 20 20)'/><path d='M20 19.5C18.2 17 18.2 14.5 20 12.5C21.8 14.5 21.8 17 20 19.5Z' transform='rotate(90 20 20)'/><path d='M20 19.5C18.2 17 18.2 14.5 20 12.5C21.8 14.5 21.8 17 20 19.5Z' transform='rotate(180 20 20)'/><path d='M20 19.5C18.2 17 18.2 14.5 20 12.5C21.8 14.5 21.8 17 20 19.5Z' transform='rotate(270 20 20)'/></svg>","<svg viewBox='0 0 40 40' fill='none' stroke='currentColor' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><g fill='currentColor' fill-opacity='.16'><circle cx='20' cy='12' r='6.3'/><circle cx='12.5' cy='22' r='6.3'/><circle cx='27.5' cy='22' r='6.3'/></g><path d='M20 23L17.5 35H22.5Z'/></svg>"];
 const FACE={11:"<svg viewBox='0 0 40 40' fill='none' stroke='currentColor' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M13 12L16.5 17L20 11L23.5 17L27 12C28 21 25 26 20 26C15 26 12 21 13 12Z' fill='currentColor' fill-opacity='.16'/><path d='M20 26V37'/><path d='M20 33C15 32 12 29 12 25C16 26 19 29 20 33Z'/></svg>",12:"<svg viewBox='0 0 40 40' fill='none' stroke='currentColor' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M10 21C10 13 15 8 20 8C25 8 30 13 30 21C30 27 25 31 20 31C15 31 10 27 10 21Z' fill='currentColor' fill-opacity='.16'/><path d='M20 14C16 14 15 18 17 20C19 22 23 21 23 18C23 16 21 15.5 20 16.5'/><path d='M10 21C14 22 17 25 20 31M30 21C26 22 23 25 20 31'/><path d='M20 31C16.5 33 13 33 10.5 36C14 36.5 18 35 20 31ZM20 31C23.5 33 27 33 29.5 36C26 36.5 22 35 20 31Z'/></svg>",13:"<svg viewBox='0 0 40 40' fill='none' stroke='currentColor' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M8 29L6 12L14 19L20 8L26 19L34 12L32 29Z' fill='currentColor' fill-opacity='.16'/><path d='M8 34H32'/><path d='M20 23C17.5 22 16.5 20 16.5 18.5C18.5 19 19.8 20.5 20 23ZM20 23C22.5 22 23.5 20 23.5 18.5C21.5 19 20.2 20.5 20 23Z'/></svg>"};
 const SU=['♠','♥','♦','♣'], RK=['','A','2','3','4','5','6','7','8','9','10','J','Q','K'];
-const KEY='quiet-solitaire-v1', SKEY='quiet-solitaire-stats', PKEY='quiet-solitaire-prefs', OLDW='quiet-solitaire-wins';
+const HKEY='quiet-solitaire-undo', KEY='quiet-solitaire-v1', SKEY='quiet-solitaire-stats', PKEY='quiet-solitaire-prefs', OLDW='quiet-solitaire-wins';
 const $=id=>document.getElementById(id);
 const board=$('board');
 let G=null, sel=null, hist=[], timer=null, finishing=false, noAuto=false;
@@ -252,20 +252,30 @@ function newGame(){
   $('win').hidden=true;
   stopTimer();save();render();
 }
-function save(){put(KEY,JSON.stringify(G));}
+function save(){put(KEY,JSON.stringify(G));put(HKEY,JSON.stringify(hist));}
 function load(){
   try{const g=JSON.parse(get(KEY)||'null');
-    if(g&&g.tab&&g.tab.length===7&&g.stock&&g.found&&!g.won){G=g;if(G.started&&G.counted===undefined)G.counted=true;return true;}}catch(e){}
+    if(g&&g.tab&&g.tab.length===7&&g.stock&&g.found&&!g.won){G=g;if(G.started&&G.counted===undefined)G.counted=true;try{const h=JSON.parse(get(HKEY)||'[]');if(Array.isArray(h))hist=h;}catch(e){}return true;}}catch(e){}
   return false;
 }
 function snap(){return JSON.stringify({stock:G.stock,waste:G.waste,found:G.found,tab:G.tab,moves:G.moves});}
+// Undo steps are stored small (one character per card) so the whole game's history fits and is saved with the game.
+function enc(){
+  const e=c=>String.fromCharCode(48+c.s*13+c.r-1+(c.up?52:0)), p=a=>a.map(e).join('');
+  return [p(G.stock),p(G.waste)].concat(G.found.map(p),G.tab.map(p),[G.moves]).join(',');
+}
+function dec(t){
+  if(t.charAt(0)==='{')return JSON.parse(t);
+  const q=t.split(','), d=x=>[...x].map(ch=>{let n=ch.charCodeAt(0)-48;const up=n>=52;n%=52;return {s:Math.floor(n/13),r:n%13+1,up};});
+  return {stock:d(q[0]),waste:d(q[1]),found:q.slice(2,6).map(d),tab:q.slice(6,13).map(d),moves:+q[13]};
+}
 function push(){
-  hist.push(snap());
-  if(hist.length>400)hist.shift();
+  hist.push(enc());
+  if(hist.length>5000)hist.shift();
 }
 function undo(){
   if(!hist.length||finishing||G.won)return;
-  const o=JSON.parse(hist.pop());
+  const o=dec(hist.pop());
   Object.assign(G,o);noAuto=true;sel=null;save();render();
 }
 // Undo all: back to the deal. One Undo afterwards brings the game back.
@@ -336,7 +346,7 @@ function checkWin(){
     S.won++;S.played=Math.max(S.played,S.won);S.streak++;S.bestStreak=Math.max(S.bestStreak,S.streak);
     if(S.fast===null||G.secs<S.fast)S.fast=G.secs;
     if(S.few===null||G.moves<S.few)S.few=G.moves;
-    saveStats();put(KEY,'');
+    saveStats();put(KEY,'');put(HKEY,'[]');
     $('wsub').textContent=G.moves+' moves.';
     const show=()=>{if(G.won){$('win').hidden=false;$('bQuit').focus();}};
     if(finishing)setTimeout(show,600);else show();
