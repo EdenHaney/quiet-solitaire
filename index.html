@@ -167,6 +167,12 @@ h1 svg{width:22px;height:28px;flex:none;opacity:.85}
         <button id="c4" type="button" aria-pressed="false">4</button>
       </div>
     </div>
+    <div class="opt"><span>Draw pile</span>
+      <div class="seg" role="group" aria-label="Draw pile side">
+        <button id="pL" type="button" aria-pressed="true">Left</button>
+        <button id="pR" type="button" aria-pressed="false">Right</button>
+      </div>
+    </div>
     <div class="opt"><span>Auto-finish</span>
       <div class="seg" role="group" aria-label="Auto-finish">
         <button id="a1" type="button" aria-pressed="true">On</button>
@@ -190,7 +196,7 @@ const $=id=>document.getElementById(id);
 const board=$('board');
 let G=null, sel=null, hist=[], timer=null, finishing=false, noAuto=false;
 const LOOKS=['rose','ink','canyon','tide','moss','stone'];
-let prefs={draw:1,four:false,v:2,look:'rose',auto:true};
+let prefs={draw:1,four:false,v:2,look:'rose',auto:true,right:false};
 let S={played:0,won:0,streak:0,bestStreak:0,fast:null,few:null};
 let remote=null, writing=Promise.resolve();
 
@@ -204,7 +210,7 @@ function loadLocal(){
   try{const s=JSON.parse(get(SKEY)||'null');if(s&&typeof s.played==='number')S=Object.assign(S,s);}catch(e){}
   if(!get(SKEY)){const w=parseInt(get(OLDW)||'0',10)||0;if(w){S.won=w;S.played=w;}}
   S.played=Math.max(S.played,S.won);
-  try{const p=JSON.parse(get(PKEY)||'null');if(p){if(p.v===2&&(p.draw===1||p.draw===3))prefs.draw=p.draw;prefs.four=!!p.four;if(LOOKS.includes(p.look))prefs.look=p.look;prefs.auto=p.auto!==false;}}catch(e){}
+  try{const p=JSON.parse(get(PKEY)||'null');if(p){if(p.v===2&&(p.draw===1||p.draw===3))prefs.draw=p.draw;prefs.four=!!p.four;if(LOOKS.includes(p.look))prefs.look=p.look;prefs.auto=p.auto!==false;prefs.right=p.right===true;}}catch(e){}
 }
 function saveStats(){
   put(SKEY,JSON.stringify(S));put(PKEY,JSON.stringify(prefs));
@@ -226,7 +232,7 @@ async function connect(){
          streak:(r.played||0)>=S.played?(r.streak||0):S.streak,bestStreak:Math.max(S.bestStreak,r.bestStreak||0),
          fast:mn(S.fast,r.fast),few:mn(S.few,r.few)};
       S.played=Math.max(S.played,S.won);
-      if(d.prefs){if(d.prefs.v===2&&(d.prefs.draw===1||d.prefs.draw===3))prefs.draw=d.prefs.draw;prefs.four=!!d.prefs.four;if(LOOKS.includes(d.prefs.look))prefs.look=d.prefs.look;if(d.prefs.auto===false)prefs.auto=false;}
+      if(d.prefs){if(d.prefs.v===2&&(d.prefs.draw===1||d.prefs.draw===3))prefs.draw=d.prefs.draw;prefs.four=!!d.prefs.four;if(LOOKS.includes(d.prefs.look))prefs.look=d.prefs.look;if(d.prefs.auto===false)prefs.auto=false;if(typeof d.prefs.right==='boolean')prefs.right=d.prefs.right;}
       put(SKEY,JSON.stringify(S));put(PKEY,JSON.stringify(prefs));
       remote=ref;saveStats();
     }else{
@@ -433,20 +439,22 @@ function render(){
   const avail=Math.max(room-y0,H*3);
   let h='';
 
-  h+=slotHtml(x(0),0,'data-k="stock"',G.waste.length&&!G.stock.length?'↻':'');
-  if(G.stock.length)h+=cardHtml({up:false},x(0),0,'data-k="stock"');
+  // draw pile on the left (aces on the right), or mirrored
+  const sx=prefs.right?x(6):x(0), fx=i=>prefs.right?x(i):x(3+i);
+  h+=slotHtml(sx,0,'data-k="stock"',G.waste.length&&!G.stock.length?'↻':'');
+  if(G.stock.length)h+=cardHtml({up:false},sx,0,'data-k="stock"');
   // waste: the last three drawn, fanned across the free column; only the top one plays
-  const show=Math.min(3,G.waste.length), off=Math.round(W*.42);
+  const show=Math.min(3,G.waste.length), off=Math.round(W*.42), wx=prefs.right?x(5)-(show-1)*off:x(1);
   for(let i=0;i<show;i++){
     const c=G.waste[G.waste.length-show+i], top=i===show-1;
     const s=top&&sel&&sel.src==='waste';
-    h+=cardHtml(c,x(1)+i*off,0,top?'data-k="waste"':'',(s?' sel':'')+(top?'':' still fan'));
+    h+=cardHtml(c,wx+i*off,0,top?'data-k="waste"':'',(s?' sel':'')+(top?'':' still fan'));
   }
   for(let i=0;i<4;i++){
     const p=G.found[i];
-    h+=slotHtml(x(3+i),0,'data-k="found" data-i="'+i+'"','');
-    if(p.length>1)h+=cardHtml(p[p.length-2],x(3+i),0,'',' still');
-    if(p.length)h+=cardHtml(last(p),x(3+i),0,'data-k="found" data-i="'+i+'"',sel&&sel.src==='found'&&sel.i===i?' sel':'');
+    h+=slotHtml(fx(i),0,'data-k="found" data-i="'+i+'"','');
+    if(p.length>1)h+=cardHtml(p[p.length-2],fx(i),0,'',' still');
+    if(p.length)h+=cardHtml(last(p),fx(i),0,'data-k="found" data-i="'+i+'"',sel&&sel.src==='found'&&sel.i===i?' sel':'');
   }
   // tableau: squeeze the overlap in a long column so it fits, never below a readable strip
   let maxY=0;
@@ -482,6 +490,7 @@ function renderStats(){
   $('sStreak').textContent=S.streak;$('sBestStreak').textContent=S.bestStreak;
   $('sFew').textContent=S.few===null?'–':S.few;
   $('d1').setAttribute('aria-pressed',prefs.draw===1);$('d3').setAttribute('aria-pressed',prefs.draw===3);
+  $('pL').setAttribute('aria-pressed',!prefs.right);$('pR').setAttribute('aria-pressed',prefs.right);
   $('a1').setAttribute('aria-pressed',prefs.auto);$('a0').setAttribute('aria-pressed',!prefs.auto);$('sAutoNote').hidden=prefs.auto;
   $('c2').setAttribute('aria-pressed',!prefs.four);$('c4').setAttribute('aria-pressed',prefs.four);
   $('sDrawNote').hidden=prefs.draw===G.draw;
@@ -543,6 +552,8 @@ $('bReset').addEventListener('click',()=>{
 function setDraw(n){prefs.draw=n;if(!G.started&&!G.won){G.draw=n;save();}saveStats();render();renderStats();}
 $('d1').addEventListener('click',()=>setDraw(1));
 $('d3').addEventListener('click',()=>setDraw(3));
+$('pL').addEventListener('click',()=>{prefs.right=false;saveStats();render();renderStats();});
+$('pR').addEventListener('click',()=>{prefs.right=true;saveStats();render();renderStats();});
 $('a1').addEventListener('click',()=>{prefs.auto=true;saveStats();render();renderStats();maybeAuto();});
 $('a0').addEventListener('click',()=>{prefs.auto=false;saveStats();render();renderStats();});
 $('c2').addEventListener('click',()=>{prefs.four=false;saveStats();render();renderStats();});
