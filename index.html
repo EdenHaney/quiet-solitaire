@@ -284,10 +284,10 @@ function undo(){
   const o=dec(hist.pop());
   Object.assign(G,o);noAuto=true;sel=null;save();render();
 }
-// Undo all: back to the deal. One Undo afterwards brings the game back.
+// Undo all: back to the deal, with a fresh undo history, as if just dealt.
 function undoAll(){
   if(!G.deal||!G.moves||finishing||G.won)return;
-  push();Object.assign(G,JSON.parse(G.deal));noAuto=true;sel=null;save();render();
+  hist=[];Object.assign(G,JSON.parse(G.deal));noAuto=true;sel=null;save();render();
 }
 function selCards(){
   if(!sel)return [];
